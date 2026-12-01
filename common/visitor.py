@@ -2,7 +2,6 @@ __all__ = [
     "ObjectVisitor"
   , "SkipVisiting"
   , "StopVisiting"
-  , "VisitingIsNotImplemented"
 ]
 
 
@@ -12,10 +11,6 @@ class SkipVisiting(BaseException):
 
 # Not an `Exception` too...
 class StopVisiting(BaseException):
-    pass
-
-
-class VisitingIsNotImplemented(NotImplementedError):
     pass
 
 
@@ -29,31 +24,32 @@ object to traverse next.
 
 The iterable attribute name is "__visitable__" by default.
 An example of the iterable attribute type is `list`.
-The name of the attribute can be customized by `field_name` argument of
-base constructor.
+The name of the attribute can be customized by `__field_name__` class variable
+or `field_name` argument of `__init__.
 
 To traverse an object tree set `root`, argument of `__init__`, to the root
 object and call `visit`.
 
-Each time an object is visited the `on_visit` and `on_leave` methods are
+Each time an object is visited the `__visit__` and `__leave__` methods are
 called.
-Neither `on_visit` nor `on_leave` is called for the root.
-`on_visit` is called before subtree visiting and `on_leave` is called after it.
-A reference the object being visited is stored in `self.cur`.
-That reference and the name (index, key, attribute, ...) inside the parent of
-the current object are also stored in the last entry of `self.path`.
+Neither `__visit__` nor `__leave__` is called for the root.
+`__visit__` is called before subtree visiting and `__leave__` is called
+after it.
+A reference to the object being visited is first argument.
+That reference and its name (index, key, attribute, ...) inside the parent
+object are also stored in the last entry of `self.path`.
 
 
-Default `on_visit` (`on_leave`) does nothing.
+Default `__visit__` (`__leave__`) does nothing.
 The user should override it to define needed behaviour.
 
-To prevent traversing of subtree the `on_visit` can raise `SkipVisiting`.
-`on_leave` is called even if `SkipVisiting` was raised.
-To stop traversing at all `on_visit` can raise `StopVisiting`.
-`on_leave` is called foreach node `on_visit` was called for.
+To prevent traversing of subtree `SkipVisiting` is to be `raise`d.
+To stop traversing at all `StopVisiting` is to be `raise`d.
+`__leave__` is called foreach node `__visit__` was called for.
+I.e. `__leave__` is called even if `Stop/SkipVisiting` was raised.
 
 The `replace` could be called to replace current object in its parent.
-Note that `replace` method raises `SkipVisiting` by default.
+`replace` method `raise`s `SkipVisiting` by default.
 
 Features (+) implemented, (-) TODO:
  - detection for cycles
@@ -74,10 +70,14 @@ Features (+) implemented, (-) TODO:
  - replacement during recursive visiting of dictionary
 
     """
-    def __init__(self, root, field_name = "__visitable__"):
+
+    __field_name__ = "__visitable__"
+
+    def __init__(self, root, field_name = None):
         self.path = [(root,)]
         self.cur = root
-        self.field_name = field_name
+        if field_name is not None:
+            self.__field_name__ = field_name
 
     @property
     def container(self):
@@ -90,10 +90,18 @@ Features (+) implemented, (-) TODO:
         return self.path[-1][1]
 
     def on_visit(self):
-        "default method does nothing"
+        "backward compatibility, default method does nothing"
 
     def on_leave(self):
-        "default method does nothing"
+        "backward compatibility, default method does nothing"
+
+    def __visit__(self, o):
+        "default method provides backward compatibility"
+        self.on_visit()
+
+    def __leave__(self, o):
+        "default method provides backward compatibility"
+        self.on_leave()
 
     def replace(self, new_value, skip_trunk = True):
         """ Replaces current (being replaced) node within its container with.
@@ -143,92 +151,86 @@ Features (+) implemented, (-) TODO:
     def root(self):
         return self.path[0][0]
 
-    def __push__(self, destination, path_name):
+    def _push(self, destination, path_name):
         self.path.append((destination, path_name))
         self.cur = destination
 
-    def __pop__(self):
+    def _pop(self):
         self.path.pop()
         self.cur = self.path[-1][0]
 
-    def __visit_fields__(self, obj):
+    def _visit_fields(self, obj):
         try:
-            visitable_list = getattr(obj, self.field_name)
+            visitable_list = getattr(obj, self.__field_name__)
         except AttributeError:
             pass
         else:
             for attribute_name in visitable_list:
                 attr = getattr(obj, attribute_name)
-                self.__push__(attr, attribute_name)
+                self._push(attr, attribute_name)
                 try:
-                    self.__visit__(attr)
+                    self._visit(attr)
                 except StopVisiting:
-                    # TODO: try to move `__pop__` to `finally` block, below too
-                    self.__pop__()
+                    # TODO: try to move `_pop` to `finally` block, below too
+                    self._pop()
                     raise
-                self.__pop__()
+                self._pop()
 
     def visit(self):
         try:
-            self.__visit_items__(self.cur)
+            self._visit_items(self.cur)
         except StopVisiting:
             pass
         return self # for call chaining
 
-    def __visit_items__(self, attr):
+    def _visit_items(self, attr):
         if isinstance(attr, (list, tuple)):
-            self.__visit_list__(attr)
+            self._visit_list(attr)
         elif isinstance(attr, dict):
-            self.__visit_dictionary__(attr)
+            self._visit_dict(attr)
         elif isinstance(attr, set):
-            self.__visit_set__(attr)
-        elif isinstance(attr, object):
-            self.__visit_fields__(attr)
+            self._visit_set(attr)
         else:
-            raise VisitingIsNotImplemented(
-                "Visiting of attribute '%s' of type '%s is not implemented" % (
-                    self.path[-1][1], type(attr).name
-                )
-            )
+            self._visit_fields(attr)
 
-    def __visit__(self, attr):
+    def _visit(self, attr):
         try:
-            self.on_visit()
+            self.__visit__(attr)
         except SkipVisiting:
             return
         except StopVisiting:
             raise
         else:
-            self.__visit_items__(attr)
+            self._visit_items(attr)
         finally:
-            self.on_leave()
+            self.__leave__(attr)
 
-    def __visit_set__(self, attr):
+    def _visit_set(self, attr):
         for e in sorted(attr):
-            self.__push__(e, None) # objects in a set are not named.
+            self._push(e, None) # objects in a set are not named.
             try:
-                self.__visit__(e)
+                self._visit(e)
             except StopVisiting:
-                self.__pop__()
+                self._pop()
                 raise
-            self.__pop__()
+            self._pop()
 
-    def __visit_list__(self, attr):
+    def _visit_list(self, attr):
         for i, e in enumerate(attr):
-            self.__push__(e, i)
+            self._push(e, i)
             try:
-                self.__visit__(e)
+                self._visit(e)
             except StopVisiting:
-                self.__pop__()
+                self._pop()
                 raise
-            self.__pop__()
+            self._pop()
 
-    def __visit_dictionary__(self, attr):
+    def _visit_dict(self, attr):
         for k, e in sorted(attr.items()):
-            self.__push__(e, k)
+            self._push(e, k)
             try:
-                self.__visit__(e)
+                self._visit(e)
             except StopVisiting:
-                self.__pop__()
+                self._pop()
                 raise
-            self.__pop__()
+            self._pop()

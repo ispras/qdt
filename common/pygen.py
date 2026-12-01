@@ -52,10 +52,7 @@ pythonizable = const_types + (list, set, dict, tuple)
 
 class PyGenDepsVisitor(ObjectVisitor):
 
-    def __init__(self, root):
-        super(PyGenDepsVisitor, self).__init__(root,
-            field_name = "__pygen_deps__"
-        )
+    __field_name__ = "__pygen_deps__"
 
 
 class PyGenerator(CodeWriter):
@@ -139,7 +136,8 @@ require reference to the current object.
 
     - __pygen_deps__, an attribute that is used by `PyGenerator` to locate
         objects this object does depend on. It must list names of
-        corresponding attributes. See `ObjectVisitor.field_name` description.
+        corresponding attributes.
+        See `ObjectVisitor.__field_name__` description.
     """
 
     def reset(self):
@@ -634,8 +632,7 @@ class PyGenDepsCatcher(PyGenDepsVisitor):
         super(PyGenDepsCatcher, self).__init__(root)
         self.deps = []
 
-    def on_visit(self):
-        cur = self.cur
+    def __visit__(self, cur):
         if hasattr(cur, "__gen_code__") or hasattr(cur, "__pygen_pass__"):
             self.deps.append(cur)
             raise SkipVisiting()

@@ -1143,18 +1143,12 @@ class TopComment(OpaqueCode):
 
 class TypeReferencesVisitor(ObjectVisitor):
 
-    def __init__(self, root):
-        super(TypeReferencesVisitor, self).__init__(root,
-            field_name = "__type_attributes__"
-        )
+    __field_name__ = "__type_attributes__"
 
 
 class NodeVisitor(ObjectVisitor):
 
-    def __init__(self, root):
-        super(NodeVisitor, self).__init__(root,
-            field_name = "__node__"
-        )
+    __field_name__ = "__node__"
 
 
 class TypesCollector(TypeReferencesVisitor):
@@ -1163,8 +1157,7 @@ class TypesCollector(TypeReferencesVisitor):
         super(TypesCollector, self).__init__(code)
         self.used_types = set()
 
-    def on_visit(self):
-        cur = self.cur
+    def __visit__(self, cur):
         if isinstance(cur, Type):
             self.used_types.add(cur)
             raise SkipVisiting()
@@ -1176,8 +1169,7 @@ class GlobalsCollector(NodeVisitor):
         super(GlobalsCollector, self).__init__(code)
         self.used_globals = set()
 
-    def on_visit(self):
-        cur = self.cur
+    def __visit__(self, cur):
         if (    isinstance(cur, Variable)
             and (cur.declarer is not None or cur.definer is not None)
         ):
@@ -1189,11 +1181,7 @@ class ForwardDeclarator(TypeReferencesVisitor):
     structure declaration with a forward declaration of the structure
     """
 
-    def __init__(self, variable):
-        super(ForwardDeclarator, self).__init__(variable)
-
-    def on_visit(self):
-        t = self.cur
+    def __visit__(self, t):
         if isinstance(t, Structure) and t in self.previous:
             if t.declaration is not None:
                 decl = t.declaration
