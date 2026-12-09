@@ -10,17 +10,14 @@ from .auto_var_treeview import (
 from .git_ref_selector import (
     ShaInfo,
 )
-from .gui_frame import (
-    GUIFrame,
-)
 from .gui_toplevel import (
     GUIToplevel,
 )
-from .scrollframe import (
-    add_scrollbars_native,
-)
 from .tk_after import (
     tk_delayed,
+)
+from .wrappers import (
+    view_frame,
 )
 
 from common import (
@@ -167,23 +164,14 @@ class GitRefTree(AutoVarTreeview, object):
         self.adjust_widths(hidden = True)
 
 
-class GitRefFrame(GUIFrame, object):
-
-    def __init__(self, *a, **kw):
-        sizegrip = kw.pop("sizegrip", False)
-        grtkw = kw_extract(kw, GitRefTree)
-        super(GitRefFrame, self).__init__(*a, **kw)
-        self._tv = tv = GitRefTree(self, **grtkw)
-        add_scrollbars_native(self, tv, 0, 0,
-            sizegrip = sizegrip,
-            insert_weight = 1,
-        )
-
-    repo = attrof("_tv")
-    sort_order = attrof("_tv")
-    sha_width = attrof("_tv")
-    selected_sha = attrof("_tv")
-
+GitRefFrame = view_frame(GitRefTree, "GitRefFrame",
+    attrs = (
+        "repo",
+        "sort_order",
+        "sha_width",
+        "selected_sha",
+    )
+)
 
 class GitRefToplevel(GUIToplevel):
 
