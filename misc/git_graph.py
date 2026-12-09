@@ -36,6 +36,7 @@ from widgets import (
     CommitInfoToplevel,
     EntryDialog,
     GitRefToplevel,
+    GitSearchToplevel,
     GUIFrame,
     GUITk,
     GUIToplevel,
@@ -1220,6 +1221,14 @@ class GGVWindow(GUITk, TkPopupHelper):
         )
         grt.bind_all("<<GitRefTreeSelect>>", self._on_grt_select, "+")
 
+        self._gst = gst = GitSearchToplevel(self,
+            sizegrip = True,
+            topmost = True,
+        )
+        gst.bind_all(
+            "<<GitSearchResultTreeSelect>>", self._on_gs_res_select, "+"
+        )
+
         self._cit = cit = ExCommitInfoToplevel(self,
             topmost = True,
         )
@@ -1255,6 +1264,10 @@ class GGVWindow(GUITk, TkPopupHelper):
                 windows_menu(grt.title(), variable = v)
                 HideShowBinding(grt, v)
 
+                self._v_gst = v = BooleanVar(self)
+                windows_menu(gst.title(), variable = v)
+                HideShowBinding(gst, v)
+
             with menubar(_("Debug")) as debug_menu:
                 debug_menu(_("pydevd"),
                     command = self._on_debug_pydevd,
@@ -1272,6 +1285,8 @@ class GGVWindow(GUITk, TkPopupHelper):
         listen(cosr, E_GIT_FOUND, self._on_git_found)
         listen(cosr, E_GIT_DISCARD_FOUND, self._on_git_discard_found)
 
+        gst.git_search_runtime = cosr
+
         self._hexsha2mn = {}
         self._res2spot = {}
 
@@ -1282,6 +1297,23 @@ class GGVWindow(GUITk, TkPopupHelper):
         if sha is None:
             return
         self.commit = self._hexsha2mn[sha]
+
+    def _on_gs_res_select(self, e):
+        sha = e.widget.selected_sha
+        if sha is None:
+            return
+        mn = self._hexsha2mn[sha]
+        if isinstance(mn, GitMgEdge):
+            for commit in mn:
+                if commit.commit.hexsha == sha:
+                    break
+            else:
+                raise AssertionError("%s not in the edge %s" % (
+                    sha, mn
+                ))
+        else:
+            commit = mn
+        self.commit = commit
 
     def _on_debug_pydevd(self):
         from pydevd import settrace
@@ -1330,6 +1362,7 @@ class GGVWindow(GUITk, TkPopupHelper):
             self._ggvw.reset()
             self._repo = repo = Repo(repo_path)
             self._grw.repo = repo
+            self._gst.repo = repo
             self.__co_build_mg = co = self._co_build_mg()
             self.enqueue(co)
         else:
