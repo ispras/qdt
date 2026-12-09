@@ -244,9 +244,13 @@ class TreeviewCellBinding():
         self._var = self.var.trace_variable("w", self.on_var_changed)
 
     def on_var_changed(self, *a):
-        values = list(self.tv.item(self.row, "values"))
-        values[self.col] = self.var.get()
-        self.tv.item(self.row, values = values)
+        col = self.col
+        if col < 0:
+            self.tv.item(self.row, text = self.var.get())
+        else:
+            values = list(self.tv.item(self.row, "values"))
+            values[self.col] = self.var.get()
+            self.tv.item(self.row, values = values)
 
 
 class VarTreeview(Treeview):
@@ -298,6 +302,15 @@ class VarTreeview(Treeview):
                 if isinstance(v, variables):
                     to_track.append((col, v))
                     values[col] = v.get()
+
+        try:
+            v = kw["text"]
+        except KeyError:
+            pass
+        else:
+            if isinstance(v, variables):
+                to_track.append((-1, v))
+                kw["text"] = v.get()
 
         return to_track
 
